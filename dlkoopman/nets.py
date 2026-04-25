@@ -44,9 +44,7 @@ class MLP(torch.nn.Module):
         ## Returns 
         - **X** (*torch.Tensor, shape=(\\*,output_size)*) - Output data from net.
         """
-        for layer in self.net:
-            X = layer(X)
-        return X
+        pass
 
 
 class AutoEncoder(torch.nn.Module):
@@ -102,9 +100,7 @@ class AutoEncoder(torch.nn.Module):
 
         - **Xr** (*torch.Tensor, shape=(\\*,input_size)*) - Reconstructed data, i.e. output of decoder.
         """
-        Y = self.encoder(X) # encoder complete output
-        Xr = self.decoder(Y) # final reconstructed output
-        return Y, Xr
+        pass
 
 
 class Knet(torch.nn.Module):
@@ -136,4 +132,4 @@ class Knet(torch.nn.Module):
         ## Returns 
         - **X** (*torch.Tensor, shape=(\\*, size)*) - Output data from net.
         """
-        return self.net(X)
+        pass

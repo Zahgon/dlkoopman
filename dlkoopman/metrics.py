@@ -32,8 +32,7 @@ def anae(ref, new) -> torch.Tensor:
     ## Returns
     **anae** (*torch scalar*) - In percentage.
     """
-    ret = torch.abs(ref-new)/torch.abs(ref)
-    return 100.*torch.mean(ret[ret!=torch.inf])
+    pass
 
 
 def overall_anae(X, Y, Xr, Ypred, Xpred) -> dict[str, torch.Tensor]:
@@ -57,11 +56,7 @@ def overall_anae(X, Y, Xr, Ypred, Xpred) -> dict[str, torch.Tensor]:
     - Key **'lin'**: (*torch scalar*) - Linearity ANAE between `Y` and `Ypred`.
     - Key **'pred'**: (*torch scalar*) - Prediction ANAE between `X` and `Xpred`.
     """
-    return {
-        'recon': anae(ref=X, new=Xr),
-        'lin': anae(ref=Y, new=Ypred),
-        'pred': anae(ref=X, new=Xpred)
-    }
+    pass
 
 
 def naae(ref, new) -> torch.Tensor:
@@ -81,7 +76,7 @@ def naae(ref, new) -> torch.Tensor:
     ## Caution
     NAAE is experimental, so it is best to stick with ANAE for now.
     """
-    return 100.*torch.mean(torch.abs(ref-new))/torch.mean(torch.abs(ref))
+    pass
 
 
 def overall_loss(X, Y, Xr, Ypred, Xpred, decoder_loss_weight) -> dict[str, torch.Tensor]:
@@ -108,10 +103,4 @@ def overall_loss(X, Y, Xr, Ypred, Xpred, decoder_loss_weight) -> dict[str, torch
     - Key **'pred'**: (*torch scalar*) - Prediction loss between `X` and `Xpred`.
     - Key **'total'**: (*torch scalar*) - Total loss = `lin + decoder_loss_weight*(recon+pred)`
     """
-    losses = {
-        'recon': torch.nn.MSELoss(reduction='mean')(X, Xr),
-        'lin': torch.nn.MSELoss(reduction='mean')(Y, Ypred),
-        'pred': torch.nn.MSELoss(reduction='mean')(X, Xpred)
-    }
-    losses['total'] = losses['lin'] + decoder_loss_weight * (losses['recon'] + losses['pred'])
-    return losses
+    pass

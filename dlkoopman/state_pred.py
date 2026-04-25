@@ -215,53 +215,43 @@ class StatePred:
 
     @property
     def decoder_loss_weight(self):
-        if self._decoder_loss_weight is None:
-            raise ValueError("'decoder_loss_weight' is not set. Please call 'train_net()' first.")
-        return self._decoder_loss_weight
+        pass
 
     @decoder_loss_weight.setter
     def decoder_loss_weight(self, val):
-        self._decoder_loss_weight = val
+        pass
 
     @property
     def cond_threshold(self):
-        if self._cond_threshold is None:
-            raise ValueError("'cond_threshold' is not set. Please call 'train_net()' first.")
-        return self._cond_threshold
+        pass
 
     @cond_threshold.setter
     def cond_threshold(self, val):
-        self._cond_threshold = val
+        pass
 
     @property
     def Omega(self):
-        if self._Omega is None:
-            raise ValueError("'Omega' is not set. Please call 'train_net()' first.")
-        return self._Omega
+        pass
 
     @Omega.setter
     def Omega(self, val):
-        self._Omega = val
+        pass
 
     @property
     def eigvecs(self):
-        if self._eigvecs is None:
-            raise ValueError("'eigvecs' is not set. Please call 'train_net()' first.")
-        return self._eigvecs
+        pass
 
     @eigvecs.setter
     def eigvecs(self, val):
-        self._eigvecs = val
+        pass
 
     @property
     def y0(self):
-        if self._y0 is None:
-            raise ValueError("'y0' is not set. Please call 'train_net()' first.")
-        return self._y0
+        pass
 
     @y0.setter
     def y0(self, val):
-        self._y0 = val
+        pass
 
 
     def _dmd_linearize(self, Y, Yprime) -> tuple[torch.Tensor, torch.Tensor]:
@@ -278,34 +268,7 @@ class StatePred:
 
         Note that wherever we do `tensor.t()`, technically the Hermitian should be taken via `tensor.t().conj()`. But since we deal with real data, just the ordinary transpose is fine.
         """
-        U, Sigma, V = utils.stable_svd(Y) #shapes: U = (encoded_size, min(num_training_indexes-1,encoded_size)), Sigma = (min(num_training_indexes-1,encoded_size),), V = (num_training_indexes-1, min(num_training_indexes-1,encoded_size))
-        
-        ## Alternative - use torch's native SVD, which is numerically unstable
-        # U, Sigma, Vt = torch.linalg.svd(Y) #shapes: U = (encoded_size, encoded_size), Sigma = (min(num_training_indexes-1,encoded_size),), Vt = (num_training_indexes-1, num_training_indexes-1)
-        # V = Vt.t() #shape = (num_training_indexes-1, num_training_indexes-1)
-        
-        # Left singular vectors
-        U = U[:,:self.rank] #shape = (encoded_size, rank)
-        Ut = U.t() #shape = (rank, encoded_size)
-        
-        # Singular values
-        if Sigma[-1] < self.cfg.sigma_threshold:
-            with open(self.log_file, 'a') as lf:
-                lf.write(f"Smallest singular value prior to truncation = {Sigma[-1]} is smaller than threshold = {self.cfg.sigma_threshold}. This may lead to very large / nan values in backprop of SVD.\n")
-        #NOTE: We can also do a check if any pair (or more) of consecutive singular values are so close that the difference of their squares is less than some threshold, since this will also lead to very large / nan values during backprop. But doing this check requires looping over the Sigma tensor (time complexity = O(len(Sigma))) and is not worth it.
-        Sigma = torch.diag(Sigma[:self.rank]) #shape = (rank, rank)
-        
-        # Right singular vectors
-        V = V[:,:self.rank] #shape = (num_training_indexes-1, rank)
-        
-        # Outputs
-        interm = Yprime @ V @ torch.linalg.inv(Sigma) #shape = (encoded_size, rank)
-        Ktilde = Ut @ interm #shape = (rank, rank)
-
-        if not self.cfg.use_exact_eigenvectors:
-            interm = U
-        
-        return Ktilde, interm
+        pass
 
 
     def _dmd_eigen(self, Ktilde, interm) -> tuple[torch.Tensor, torch.Tensor]:
@@ -320,23 +283,7 @@ class StatePred:
             Omega: **Continuous index** eigenvalues of Ktilde. Shape = (rank, rank).
             eigvecs: First 'rank' exact eigenvectors of the full (i.e. not tilde) system. Shape = (encoded_size, rank).
         """
-        Lambda, eigvecstilde = torch.linalg.eig(Ktilde) #shapes: Lambda = (rank,), eigvecstilde is (rank, rank)
-        
-        # Eigenvalues
-        with open(self.log_file, 'a') as lf:
-            lf.write(f"Largest magnitude among eigenvalues = {torch.max(torch.abs(Lambda))}\n")
-        Omega = torch.diag(torch.log(Lambda)) #shape = (rank, rank) #NOTE: No need to divide by self.dh.tscale here because spacings are normalized to 1
-        #NOTE: We can do a check if any pair (or more) of consecutive eigenvalues are so close that their difference is less than some threshold, since this will lead to very large / nan values during backprop. But doing this check requires looping over the Omega tensor (time complexity = O(len(Omega))) and is not worth it.
-        
-        # Eigenvectors
-        eigvecs = interm.to(self.cfg.CTYPE) @ eigvecstilde #shape = (encoded_size, rank)
-        S,s = torch.linalg.norm(eigvecs,2), torch.linalg.norm(eigvecs,-2)
-        cond = S/s
-        if cond > self.cond_threshold:
-            with open(self.log_file, 'a') as lf:
-                lf.write(f"Condition number = {cond} is greater than threshold = {self.cond_threshold}. This may lead to numerical instability in evaluating linearity loss. In an attempt to mitigate this, singular values smaller than 1/{self.cond_threshold} times the largest will be discarded from the pseudo-inverse computation.\n")
-
-        return Omega, eigvecs
+        pass
 
 
     def _dmd_predict(self, t,y0, Omega,eigvecs) -> torch.Tensor:
@@ -353,12 +300,7 @@ class StatePred:
         Returns:
             Ypred: Predictions for all the indexes in t. Shape (num_samples, encoded_size). Predictions may be complex, however they are converted to real by taking absolute value. This is fine because, if things are okay, the imaginary parts should be negligible (several orders of magnitude less) than the real parts.
         """
-        coeffs = torch.linalg.pinv(eigvecs, rtol=1./self.cond_threshold) @ y0.to(self.cfg.CTYPE) #shape = (rank,)
-        Ypred = torch.tensor([])
-        for index,ti in enumerate(t):
-            ypred = eigvecs @ torch.linalg.matrix_exp(Omega*ti) @ coeffs #shape = (encoded_size,)
-            Ypred = ypred.view(1,-1) if index==0 else torch.vstack((Ypred,ypred)) #shape at end = (num_samples, encoded_size)
-        return torch.abs(Ypred)
+        pass
 
 
     def train_net(self,
@@ -394,144 +336,7 @@ class StatePred:
         - `self.stats` is populated.
         - `self.Omega` and `self.eigvecs` hold the eigendecomposition of the Koopman matrix learnt during training, which can be used to predict any state by evolving `self.y0`.
         """
-        ## Define instance attributes for those inputs which are used in other methods
-        self.decoder_loss_weight = decoder_loss_weight
-        self.cond_threshold = cond_threshold
-
-        # Define validation condition
-        do_val = len(self.dh.Xva) > 0
-
-        # Check if early stopping is moot
-        if not do_val and early_stopping:
-            print("WARNING: You have specified 'early_stopping=True' without providing validation data. As a result, early stopping will not occur.")
-
-        # Define optimizer
-        opt = torch.optim.Adam(self.ae.parameters(), lr=lr, weight_decay=weight_decay)
-
-        with open(self.log_file, 'a') as lf:
-            lf.write("\nStarting training ...\n")
-
-        # Start epochs
-        for epoch in tqdm(range(numepochs)):
-            with open(self.log_file, 'a') as lf:
-                lf.write(f"\nEpoch {epoch+1}\n")
-
-            # NOTE: Do not do any kind of shuffling before/after epochs. The samples dimension is typically shuffled for standard classification problems, but here that corresponds to the index (such as time), which should be ordered.
-            
-            ## Training ##
-            self.ae.train()
-            opt.zero_grad()
-            
-            Ytr, Xrtr = self.ae(self.dh.Xtr)
-            
-            # Following 2 steps are unique to training
-            Ktilde, interm = self._dmd_linearize(Y = Ytr[:-1,:].t(), Yprime = Ytr[1:,:].t())
-            Omega, eigvecs = self._dmd_eigen(Ktilde=Ktilde, interm=interm)
-
-            # Record variables that will be used for predictions
-            self.Omega = Omega
-            self.eigvecs = eigvecs
-            self.y0 = Ytr[0]
-            
-            # Get predictions
-            Ypredtr = self._dmd_predict(t=self.dh.ttr[1:], y0=self.y0, Omega=self.Omega, eigvecs=self.eigvecs)
-            Xpredtr = self.ae.decoder(Ypredtr)
-
-            # ANAEs
-            with torch.no_grad():
-                anaes_tr = metrics.overall_anae(X=self.dh.Xtr[1:], Y=Ytr[1:], Xr=Xrtr[1:], Ypred=Ypredtr, Xpred=Xpredtr)
-
-            # Losses
-            losses_tr = metrics.overall_loss(X=self.dh.Xtr[1:], Y=Ytr[1:], Xr=Xrtr[1:], Ypred=Ypredtr, Xpred=Xpredtr, decoder_loss_weight = self.decoder_loss_weight)
-            losses_tr['Kreg'] = Kreg*torch.sum(torch.abs(Ktilde))/torch.numel(Ktilde) # this is unique to training
-            losses_tr['total'] += losses_tr['Kreg']
-
-            # Collect epoch training stats and record
-            for k,v in anaes_tr.items():
-                self.stats[f'{k}_anae_tr'].append(utils.extract_item(v))
-            for k,v in losses_tr.items():
-                self.stats[f'{k}_loss_tr'].append(utils.extract_item(v))
-            with open(self.log_file, 'a') as lf:
-                lf.write(', '.join([f'{k} = {v[-1]}' for k,v in self.stats.items() if k.endswith('_tr')]) + '\n')
-
-            # Backprop
-            loss_tr = losses_tr['total']
-            try:
-                loss_tr.backward()
-            except RuntimeError as e:
-                self.error_flag = True
-                message = f"Encountered RuntimeError: {e}\nStopping training!\n"
-                with open(self.log_file, 'a') as lf:
-                    lf.write(message)
-                print(message)
-                break
-
-            # Check for NaN gradients
-            try:
-                for parameter in self.ae.parameters():
-                    if torch.any(torch.isnan(parameter.grad)).item():
-                        raise ValueError
-            except ValueError:
-                self.error_flag = True
-                message = "Encountered NaN in gradients\nStopping training!\n"
-                with open(self.log_file, 'a') as lf:
-                    lf.write(message)
-                print(message)
-                break
-
-            # Gradient clipping
-            if clip_grad_norm:
-                torch.nn.utils.clip_grad_norm_(self.ae.parameters(), clip_grad_norm)
-            if clip_grad_value:
-                torch.nn.utils.clip_grad_value_(self.ae.parameters(), clip_grad_value)
-
-            # Update
-            opt.step()
-
-            ## Validation ##
-            if do_val:
-                self.ae.eval()
-                with torch.no_grad():
-                    Yva, Xrva = self.ae(self.dh.Xva)
-                    Ypredva = self._dmd_predict(t=self.dh.tva, y0=self.y0, Omega=Omega, eigvecs=eigvecs)
-                    Xpredva = self.ae.decoder(Ypredva)
-
-                    anaes_va = metrics.overall_anae(X=self.dh.Xva, Y=Yva, Xr=Xrva, Ypred=Ypredva, Xpred=Xpredva)
-
-                    losses_va = metrics.overall_loss(X=self.dh.Xva, Y=Yva, Xr=Xrva, Ypred=Ypredva, Xpred=Xpredva, decoder_loss_weight=self.decoder_loss_weight)
-
-                # Collect epoch validation stats and record
-                for k,v in anaes_va.items():
-                    self.stats[f'{k}_anae_va'].append(utils.extract_item(v))
-                for k,v in losses_va.items():
-                    self.stats[f'{k}_loss_va'].append(utils.extract_item(v))
-                with open(self.log_file, 'a') as lf:
-                    lf.write(', '.join([f'{k} = {v[-1]}' for k,v in self.stats.items() if k.endswith('_va')]) + '\n')
-
-                # Early stopping
-                if early_stopping:
-
-                    # Initialize early stopping in first epoch
-                    if epoch==0:
-                        EARLY_STOPPING_METRIC_CHOICES = [k for k in self.stats.keys() if k.endswith('_va')]
-                        early_stopping_metric = early_stopping_metric + ('_va' if not early_stopping_metric.endswith('va') else '')
-                        if early_stopping_metric not in EARLY_STOPPING_METRIC_CHOICES:
-                            raise ValueError(f"'early_stopping_metric' must be in {EARLY_STOPPING_METRIC_CHOICES}, instead found '{early_stopping_metric}'")
-                        early_stopping = int(np.ceil(early_stopping * numepochs)) if type(early_stopping)==float else early_stopping
-
-                        no_improvement_epochs_count = 0
-                        best_val_perf = np.inf
-
-                    # Perform early stopping
-                    if self.stats[early_stopping_metric][-1] < best_val_perf:
-                        no_improvement_epochs_count = 0
-                        best_val_perf = self.stats[early_stopping_metric][-1]
-                    else:
-                        no_improvement_epochs_count += 1
-                    if no_improvement_epochs_count == early_stopping:
-                        with open(self.log_file, 'a') as lf:
-                            lf.write(f"\nEarly stopped due to no improvement in {early_stopping_metric} for {early_stopping} epochs.\n")
-                        break
+        pass
 
 
     def test_net(self):
@@ -540,29 +345,7 @@ class StatePred:
         ## Effects
         - `self.stats` is populated further.
         """
-        do_test = len(self.dh.Xte) > 0
-
-        if not do_test:
-            print("WARNING: You have called 'test_net()', but there is no test data. Please pass a 'DataHandler' object containing 'Xte' and 'Yte'.")
-
-        else:
-            self.ae.eval()
-            with torch.no_grad():
-                Yte, Xrte = self.ae(self.dh.Xte)
-                Ypredte = self._dmd_predict(t=self.dh.tte, y0=self.y0, Omega=self.Omega, eigvecs=self.eigvecs)
-                Xpredte = self.ae.decoder(Ypredte)
-
-                anaes_te = metrics.overall_anae(X=self.dh.Xte, Y=Yte, Xr=Xrte, Ypred=Ypredte, Xpred=Xpredte)
-                
-                losses_te = metrics.overall_loss(X=self.dh.Xte, Y=Yte, Xr=Xrte, Ypred=Ypredte, Xpred=Xpredte, decoder_loss_weight=self.decoder_loss_weight)
-
-            # Collect test stats and record
-            for k,v in anaes_te.items():
-                self.stats[f'{k}_anae_te'].append(utils.extract_item(v))
-            for k,v in losses_te.items():
-                self.stats[f'{k}_loss_te'].append(utils.extract_item(v))
-            with open(self.log_file, 'a') as lf:
-                lf.write(', '.join([f'{k} = {v[-1]}' for k,v in self.stats.items() if k.endswith('_te')]) + '\n')
+        pass
 
 
     def predict_new(self, t) -> torch.Tensor:
@@ -576,22 +359,4 @@ class StatePred:
         ## Returns
         **Xpred** (*torch.Tensor, shape=(len(t), input_size)*) - Predicted states for the new indexes.
         """
-        _t = utils.tensorize(t, dtype=self.cfg.RTYPE, device=self.cfg.DEVICE)
-        _t = utils.shift(_t, shift=self.dh.tshift)
-        _t = utils.scale(_t, scale=self.dh.tscale)
-
-        self.ae.eval()
-        with torch.no_grad():
-            Ypred = self._dmd_predict(t=_t, y0=self.y0, Omega=self.Omega, eigvecs=self.eigvecs)
-            Xpred = self.ae.decoder(Ypred)
-
-            if self.cfg.normalize_Xdata:
-                Xpred = utils.scale(Xpred, scale=1/self.dh.Xscale) # unscale back to original domain
-
-        with open(self.log_file, 'a') as lf:
-            lf.write("\nNew predictions:\n")
-            for i in range(len(t)):
-                lf.write(f'Independent variable = {t[i]}, Dependent variable =\n')
-                lf.write(f'{Xpred[i]}\n')
-
-        return Xpred
+        pass

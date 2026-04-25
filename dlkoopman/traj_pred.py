@@ -187,47 +187,34 @@ class TrajPred:
 
     @property
     def decoder_loss_weight(self):
-        if self._decoder_loss_weight is None:
-            raise ValueError("'decoder_loss_weight' is not set. Please call 'train_net()' first.")
-        return self._decoder_loss_weight
+        pass
 
     @decoder_loss_weight.setter
     def decoder_loss_weight(self, val):
-        self._decoder_loss_weight = val
+        pass
 
     @property
     def Lambda(self):
-        if self._Lambda is None:
-            raise ValueError("'Lambda' is not set. Please call 'train_net()' first.")
-        return self._Lambda
+        pass
 
     @Lambda.setter
     def Lambda(self, val):
-        self._Lambda = val
+        pass
 
     @property
     def eigvecs(self):
-        if self._eigvecs is None:
-            raise ValueError("'eigvecs' is not set. Please call 'train_net()' first.")
-        return self._eigvecs
+        pass
 
     @eigvecs.setter
     def eigvecs(self, val):
-        self._eigvecs = val
+        pass
 
 
     def _evolve(self, Y0) -> torch.Tensor:
         """
         Y0: (num_trajectories, encoded_size) - Initial state for all trajectories.
         """
-        Ypred = torch.zeros(
-            Y0.shape[0], self.dh.Xtr.shape[1], Y0.shape[1],
-            dtype=self.cfg.RTYPE, device=self.cfg.DEVICE
-        ) # shape = (num_trajectories, num_indexes, encoded_size)
-        Ypred[:, 0, :] = Y0
-        for index in range(1, Ypred.shape[1]):
-            Ypred[:, index] = self.Knet(Ypred[:, index-1].clone()) #NOTE: .clone() since we are in-place modifying a variable needed for gradient computation
-        return Ypred
+        pass
 
 
     def train_net(self,
@@ -263,162 +250,7 @@ class TrajPred:
         ## Effects
         - `self.stats` is populated.
         """
-        ## Define instance attributes for those inputs which are used in other methods
-        self.decoder_loss_weight = decoder_loss_weight
-
-        # Define validation condition
-        do_val = len(self.dh.Xva) > 0
-
-        # Check if early stopping is moot
-        if not do_val and early_stopping:
-            print("WARNING: You have specified 'early_stopping=True' without providing validation data. As a result, early stopping will not occur.")
-
-        # Define optimizer
-        opt = torch.optim.Adam(self.params, lr=lr, weight_decay=weight_decay)
-
-        # Define numbatches
-        if batch_size <= 0 or batch_size > self.dh.Xtr.shape[0]:
-            batch_size = self.dh.Xtr.shape[0]
-            numbatches = 1
-        else:
-            numbatches = int(np.ceil(self.dh.Xtr.shape[0]/batch_size))
-
-        with open(self.log_file, 'a') as lf:
-            lf.write("\nStarting training ...\n")
-
-        # Start epochs
-        for epoch in tqdm(range(numepochs)):
-            with open(self.log_file, 'a') as lf:
-                lf.write(f"\nEpoch {epoch+1}\n")
-
-            anaes_tr = defaultdict(float)
-            losses_tr = defaultdict(float)
-
-            # Get current snapshot of Lambda and eigvecs (for record-keeping only, these are not used in any computations since linear layer directly does all computation)
-            with torch.no_grad():
-                self.Lambda, self.eigvecs = torch.linalg.eig(self.Knet.net.weight)
-            with open(self.log_file, 'a') as lf:
-                lf.write(f"Largest magnitude among eigenvalues = {torch.max(torch.abs(self.Lambda))}\n")
-
-            # Shuffle
-            self.dh.Xtr = self.dh.Xtr[torch.randperm(self.dh.Xtr.shape[0])]
-
-            ## Training ##
-            self.ae.train()
-            self.Knet.train()
-
-            # Start batches
-            for batch in range(numbatches):
-                opt.zero_grad()
-
-                Ytr, Xrtr = self.ae(self.dh.Xtr[batch*batch_size : (batch+1)*batch_size]) # shapes: Ytr = (batch_size, num_indexes, encoded_size), Xrtr = (batch_size, num_indexes, input_size)
-
-                # Get predictions
-                Ypredtr = self._evolve(Ytr[:,0,:]) # shape = (batch_size, num_indexes, encoded_size)
-                Xpredtr = self.ae.decoder(Ypredtr) # shape = (batch_size, num_indexes, input_size)
-
-                # ANAEs
-                with torch.no_grad():
-                    batch_anaes_tr = metrics.overall_anae(X = self.dh.Xtr[batch*batch_size : (batch+1)*batch_size, 1:], Y=Ytr[:,1:], Xr=Xrtr[:,1:], Ypred=Ypredtr[:,1:], Xpred=Xpredtr[:,1:])
-
-                # Losses
-                batch_losses_tr = metrics.overall_loss(X = self.dh.Xtr[batch*batch_size : (batch+1)*batch_size, 1:], Y=Ytr[:,1:], Xr=Xrtr[:,1:], Ypred=Ypredtr[:,1:], Xpred=Xpredtr[:,1:], decoder_loss_weight = self.decoder_loss_weight)
-
-                # Collect batch training stats
-                for k,v in batch_anaes_tr.items():
-                    anaes_tr[k] += utils.extract_item(v)
-                for k,v in batch_losses_tr.items():
-                    losses_tr[k] += utils.extract_item(v)
-
-                # Backprop
-                loss_tr = batch_losses_tr['total']
-                try:
-                    loss_tr.backward()
-                except RuntimeError as e:
-                    self.error_flag = True
-                    message = f"Encountered RuntimeError: {e}\nStopping training!\n"
-                    with open(self.log_file, 'a') as lf:
-                        lf.write(message)
-                    print(message)
-                    break
-
-                # Check for NaN gradients
-                try:
-                    for parameter in self.params:
-                        if torch.any(torch.isnan(parameter.grad)).item():
-                            raise ValueError
-                except ValueError:
-                    self.error_flag = True
-                    message = "Encountered NaN in gradients\nStopping training!\n"
-                    with open(self.log_file, 'a') as lf:
-                        lf.write(message)
-                    print(message)
-                    break
-
-                # Gradient clipping
-                if clip_grad_norm:
-                    torch.nn.utils.clip_grad_norm_(self.params, clip_grad_norm)
-                if clip_grad_value:
-                    torch.nn.utils.clip_grad_value_(self.params, clip_grad_value)
-
-                # Update
-                opt.step()
-
-            # Collect epoch training stats and record
-            for k,v in anaes_tr.items():
-                self.stats[f'{k}_anae_tr'].append(utils.extract_item(v/numbatches))
-            for k,v in losses_tr.items():
-                self.stats[f'{k}_loss_tr'].append(utils.extract_item(v/numbatches))
-            with open(self.log_file, 'a') as lf:
-                lf.write(', '.join([f'{k} = {v[-1]}' for k,v in self.stats.items() if k.endswith('_tr')]) + '\n')
-
-
-            ## Validation ##
-            if do_val:
-                self.ae.eval()
-                self.Knet.eval()
-
-                with torch.no_grad():
-                    Yva, Xrva = self.ae(self.dh.Xva) # shapes: Yva = (num_va_trajectories, num_indexes, encoded_size), Xrva = (num_va_trajectories, num_indexes, input_size)
-                    Ypredva = self._evolve(Yva[:,0,:]) # shape = (num_va_trajectories, num_indexes, encoded_size)
-                    Xpredva = self.ae.decoder(Ypredva) # shape = (num_va_trajectories, num_indexes, input_size)
-
-                    anaes_va = metrics.overall_anae(X=self.dh.Xva[:,1:], Y=Yva[:,1:], Xr=Xrva[:,1:], Ypred=Ypredva[:,1:], Xpred=Xpredva[:,1:])
-
-                    losses_va = metrics.overall_loss(X=self.dh.Xva[:,1:], Y=Yva[:,1:], Xr=Xrva[:,1:], Ypred=Ypredva[:,1:], Xpred=Xpredva[:,1:], decoder_loss_weight=self.decoder_loss_weight)
-
-                # Collect epoch validation stats and record
-                for k,v in anaes_va.items():
-                    self.stats[f'{k}_anae_va'].append(utils.extract_item(v))
-                for k,v in losses_va.items():
-                    self.stats[f'{k}_loss_va'].append(utils.extract_item(v))
-                with open(self.log_file, 'a') as lf:
-                    lf.write(', '.join([f'{k} = {v[-1]}' for k,v in self.stats.items() if k.endswith('_va')]) + '\n')
-
-                # Early stopping
-                if early_stopping:
-
-                    # Initialize early stopping in first epoch
-                    if epoch==0:
-                        EARLY_STOPPING_METRIC_CHOICES = [k for k in self.stats.keys() if k.endswith('_va')]
-                        early_stopping_metric = early_stopping_metric + ('_va' if not early_stopping_metric.endswith('va') else '')
-                        if early_stopping_metric not in EARLY_STOPPING_METRIC_CHOICES:
-                            raise ValueError(f"'early_stopping_metric' must be in {EARLY_STOPPING_METRIC_CHOICES}, instead found '{early_stopping_metric}'")
-                        early_stopping = int(np.ceil(early_stopping * numepochs)) if type(early_stopping)==float else early_stopping
-
-                        no_improvement_epochs_count = 0
-                        best_val_perf = np.inf
-
-                    # Perform early stopping
-                    if self.stats[early_stopping_metric][-1] < best_val_perf:
-                        no_improvement_epochs_count = 0
-                        best_val_perf = self.stats[early_stopping_metric][-1]
-                    else:
-                        no_improvement_epochs_count += 1
-                    if no_improvement_epochs_count == early_stopping:
-                        with open(self.log_file, 'a') as lf:
-                            lf.write(f"\nEarly stopped due to no improvement in {early_stopping_metric} for {early_stopping} epochs.\n")
-                        break
+        pass
 
 
     def test_net(self):
@@ -427,31 +259,7 @@ class TrajPred:
         ## Effects
         - `self.stats` is populated further.
         """
-        do_test = len(self.dh.Xte) > 0
-
-        if not do_test:
-            print("WARNING: You have called 'test_net()', but there is no test data. Please pass a 'DataHandler' object containing 'Xte' and 'Yte'.")
-
-        else:
-            self.ae.eval()
-            self.Knet.eval()
-
-            with torch.no_grad():
-                Yte, Xrte = self.ae(self.dh.Xte) # shapes: Yte = (num_te_trajectories, num_indexes, encoded_size), Xrte = (num_te_trajectories, num_indexes, input_size)
-                Ypredte = self._evolve(Yte[:,0,:]) # shape = (num_te_trajectories, num_indexes, encoded_size)
-                Xpredte = self.ae.decoder(Ypredte) # shape = (num_te_trajectories, num_indexes, input_size)
-
-                anaes_te = metrics.overall_anae(X=self.dh.Xte[:,1:], Y=Yte[:,1:], Xr=Xrte[:,1:], Ypred=Ypredte[:,1:], Xpred=Xpredte[:,1:])
-
-                losses_te = metrics.overall_loss(X=self.dh.Xte[:,1:], Y=Yte[:,1:], Xr=Xrte[:,1:], Ypred=Ypredte[:,1:], Xpred=Xpredte[:,1:], decoder_loss_weight=self.decoder_loss_weight)
-
-            # Collect test stats and record
-            for k,v in anaes_te.items():
-                self.stats[f'{k}_anae_te'].append(utils.extract_item(v))
-            for k,v in losses_te.items():
-                self.stats[f'{k}_loss_te'].append(utils.extract_item(v))
-            with open(self.log_file, 'a') as lf:
-                lf.write(', '.join([f'{k} = {v[-1]}' for k,v in self.stats.items() if k.endswith('_te')]) + '\n')
+        pass
 
 
     def predict_new(self, X0) -> torch.Tensor:
@@ -465,24 +273,4 @@ class TrajPred:
         ## Returns
         **Xpred** (*torch.Tensor, shape=(num_new_trajectories, num_indexes, input_size)*) - Predicted trajectories for the new starting states.
         """
-        X0 = utils.tensorize(X0, dtype=self.cfg.RTYPE, device=self.cfg.DEVICE)
-        if self.cfg.normalize_Xdata:
-            _X0 = utils.scale(X0, scale=self.dh.Xscale)
-
-        self.ae.eval()
-        self.Knet.eval()
-        with torch.no_grad():
-            Y0 = self.ae.encoder(_X0)
-            Ypred = self._evolve(Y0)
-            Xpred = self.ae.decoder(Ypred)
-
-            if self.cfg.normalize_Xdata:
-                Xpred = utils.scale(Xpred, scale=1/self.dh.Xscale)
-
-        with open(self.log_file, 'a') as lf:
-            lf.write("\nNew predictions:\n\n")
-            Xpred[:,0,:] = X0 # Start predicted trajectories from given starting points instead of reconstructed starting points. This helps in the user identifying each trajectory.
-            for i in range(Xpred.shape[0]):
-                lf.write(f'{Xpred[i]}\n\n')
-
-        return Xpred
+        pass

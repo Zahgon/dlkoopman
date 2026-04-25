@@ -21,44 +21,16 @@ __pdoc__ = {
 
 
 def _safe_inverse(x, epsilon=1e-12):
-    return x/(x**2 + epsilon)
+    pass
 
 class _SVD(torch.autograd.Function):
     @staticmethod
     def forward(self, A):
-        U, S, V = torch.svd(A) #NOTE: torch.svd may be depreciated later, requiring the switch to torch.linalg.svd
-        self.save_for_backward(U, S, V)
-        return U, S, V
+        pass
 
     @staticmethod
     def backward(self, dU, dS, dV):
-        U, S, V = self.saved_tensors
-        Vt = V.t()
-        Ut = U.t()
-        M = U.size(0)
-        N = V.size(0)
-        NS = len(S)
-
-        F = (S - S[:, None])
-        F = _safe_inverse(F)
-        F.diagonal().fill_(0)
-
-        G = (S + S[:, None])
-        G.diagonal().fill_(np.inf)
-        G = 1/G 
-
-        UdU = Ut @ dU
-        VdV = Vt @ dV
-
-        Su = (F+G)*(UdU-UdU.t())/2
-        Sv = (F-G)*(VdV-VdV.t())/2
-
-        dA = U @ (Su + Sv + torch.diag(dS)) @ Vt 
-        if (M>NS):
-            dA = dA + (torch.eye(M, dtype=dU.dtype, device=dU.device) - U@Ut) @ (dU/S) @ Vt 
-        if (N>NS):
-            dA = dA + (U/S) @ dV.t() @ (torch.eye(N, dtype=dU.dtype, device=dU.device) - V@Vt)
-        return dA
+        pass
 
 def stable_svd(x) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     """Stable Singular Value Decomposition (courtesy [this](https://github.com/wangleiphy/tensorgrad/blob/master/tensornets/adlib/svd.py), in response to [this](https://github.com/google/jax/issues/2311#issuecomment-984131512)) alternative to [`torch.linalg.svd`](https://pytorch.org/docs/stable/generated/torch.linalg.svd.html), which may encounter NaNs in gradients.
@@ -73,7 +45,7 @@ def stable_svd(x) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
     - **Sigma** (*torch.Tensor, shape=(min(m,n),)*)
     - **V** (*torch.Tensor, shape=(n, min(m,n))*)
     """
-    return _SVD.apply(x)
+    pass
 
 
 def plot_stats(model, perfs=['pred_anae'], start_epoch=1, fontsize=12):
@@ -98,37 +70,7 @@ def plot_stats(model, perfs=['pred_anae'], start_epoch=1, fontsize=12):
     ## Effects
     Creates plots for each `perf` and saves their png file(s) to `"./plot_<model.uuid>_<perf>.png"`.
     """
-    for perf in perfs:
-        is_anae = 'anae' in perf
-
-        tr_data = model.stats[perf+'_tr'][start_epoch-1:]
-        if model.stats[perf+'_va']:
-            va_data = model.stats[perf+'_va'][start_epoch-1:]
-            tr_data = tr_data[:len(va_data)] # va_data should normally have size equal to tr_data, but will have lesser size if some error occurred during training. This slicing ensures that only that portion of tr_data is considered which corresponds to va_data.
-        epoch_range = range(start_epoch,start_epoch+len(tr_data))
-
-        plt.figure()
-        if model.stats[perf+'_te']:
-            plt.suptitle(f"Test performance = {model.stats[perf+'_te'][-1]}" + (' %' if is_anae else ''), fontsize=fontsize)
-
-        plt.plot(epoch_range, model.stats[perf+'_tr'][start_epoch-1:], c='MediumBlue', label='Training')
-        if model.stats[perf+'_va']:
-            plt.plot(epoch_range, model.stats[perf+'_va'][start_epoch-1:], c='DeepPink', label='Validation')
-
-        if is_anae:
-            ylim_anae = plt.gca().get_ylim()
-            plt.ylim(max(0,ylim_anae[0]), min(100,ylim_anae[1])) # keep ANAE limits between [0,100]
-        plt.xlabel('Epochs', fontsize=fontsize)
-        plt.ylabel(perf + (' (%)' if is_anae else ''), fontsize=fontsize)
-        plt.xticks(fontsize=fontsize-2)
-        plt.yticks(fontsize=fontsize-2)
-
-        plt.grid()
-        plt.legend(fontsize=fontsize)
-
-        save_path = Path(f'./plot_{model.uuid}_{perf}.png').resolve()
-        print(f'Saving figure {save_path}')
-        plt.savefig(save_path, dpi=600, bbox_inches='tight', pad_inches=0.1)
+    pass
 
 
 def set_seed(seed):
@@ -140,28 +82,22 @@ def set_seed(seed):
     ## Effects
     Sets the random seed to `seed`.
     """
-    torch.manual_seed(seed)
-    np.random.seed(seed)
-    random.seed(seed)
+    pass
 
 
 def tensorize(arg, dtype, device) -> Any:
-    return torch.as_tensor(arg, dtype=dtype, device=device) if arg is not None else torch.tensor([], dtype=dtype, device=device)
+    pass
 
 def scale(arg, scale) -> Any:
-    return arg/scale
+    pass
 
 def shift(arg, shift) -> Any:
-    return arg-shift
+    pass
 
 
 def extract_item(v) -> Any:
     """ Given input, return its `.item()` if it can be extracted, otherwise return input. """
-    try:
-        ret = v.item()
-    except (AttributeError, ValueError, RuntimeError):
-        ret = v
-    return ret
+    pass
 
 
 def moving_avg(inp, window_size = 3):
@@ -183,9 +119,7 @@ def moving_avg(inp, window_size = 3):
     # out = [2, 10/3, 5]
     ```
     """
-    if window_size > len(inp):
-        raise ValueError(f"'window_size' must be <= length of 'inp', but {window_size} > {len(inp)}")
-    return type(inp)(np.convolve(inp, np.ones(window_size), 'valid') / window_size)
+    pass
 
 
 def is_torch_2() -> bool:
